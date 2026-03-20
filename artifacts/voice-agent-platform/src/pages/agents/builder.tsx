@@ -3,7 +3,7 @@ import { useLocation, useParams } from "wouter";
 import { AppLayout } from "@/components/layout";
 import { Card, Button, Input, Textarea, Select, Badge } from "@/components/ui-elements";
 import { useGetAgent, useCreateAgent, useUpdateAgent } from "@workspace/api-client-react";
-import { Bot, MessageSquare, Settings2, Book, PhoneForwarded, Play, Save, ArrowLeft, Mic, Volume2, Pause, Loader2, ChevronRight, Zap, CheckCircle, Square, Sliders, Database, Link2, Link2Off, RotateCcw } from "lucide-react";
+import { Bot, MessageSquare, Settings2, Book, PhoneForwarded, Play, Save, ArrowLeft, Mic, Volume2, Pause, Loader2, ChevronRight, Zap, CheckCircle, Square, Sliders, Database, Link2, Link2Off, RotateCcw, Radio } from "lucide-react";
 import { toast } from "sonner";
 import { DialPad } from "@/components/dial-pad";
 import { cn } from "@/lib/utils";
@@ -272,6 +272,12 @@ export default function AgentBuilder() {
           </div>
         </div>
         <div className="flex gap-3">
+          {!isNew && (
+            <Button variant="secondary" onClick={() => setLocation(`/app/agents/${id}/talk`)}
+              className="bg-violet-600/10 border-violet-500/30 hover:bg-violet-600/20 text-violet-300 hover:text-violet-200">
+              <Radio className="w-4 h-4 mr-2" /> Talk to Agent
+            </Button>
+          )}
           {!isNew && (
             <Button variant="secondary" onClick={() => setIsDialPadOpen(true)}>
               <Play className="w-4 h-4 mr-2" /> Test Call

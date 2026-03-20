@@ -11,6 +11,7 @@ import Register from "@/pages/register";
 import Dashboard from "@/pages/dashboard";
 import AgentsList from "@/pages/agents/list";
 import AgentBuilder from "@/pages/agents/builder";
+import TalkToAgent from "@/pages/agents/talk";
 import KnowledgeList from "@/pages/knowledge/list";
 import LeadsList from "@/pages/leads/list";
 import CampaignsList from "@/pages/campaigns/list";
@@ -37,6 +38,9 @@ function Router() {
       </Route>
       <Route path="/app/agents">
         <ProtectedRoute><AgentsList /></ProtectedRoute>
+      </Route>
+      <Route path="/app/agents/:id/talk">
+        <ProtectedRoute><TalkToAgent /></ProtectedRoute>
       </Route>
       <Route path="/app/agents/:id">
         <ProtectedRoute><AgentBuilder /></ProtectedRoute>

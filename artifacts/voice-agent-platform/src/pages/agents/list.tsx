@@ -1,7 +1,7 @@
 import { useListAgents, useDeleteAgent } from "@workspace/api-client-react";
 import { AppLayout } from "@/components/layout";
 import { Card, Button, Badge } from "@/components/ui-elements";
-import { Bot, Plus, MoreVertical, Settings, Trash2, Activity } from "lucide-react";
+import { Bot, Plus, Settings, Trash2, Activity, Radio } from "lucide-react";
 import { Link } from "wouter";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -84,9 +84,16 @@ export default function AgentsList() {
                 </div>
               </div>
 
-              <div className="flex items-center gap-3 relative z-10 pt-4 border-t border-border">
+              <div className="flex items-center gap-2 relative z-10 pt-4 border-t border-border">
                 <Link href={`/app/agents/${agent.id}`} className="flex-1">
-                  <Button variant="secondary" className="w-full">Configure</Button>
+                  <Button variant="secondary" className="w-full">
+                    <Settings className="w-3.5 h-3.5 mr-1.5" /> Configure
+                  </Button>
+                </Link>
+                <Link href={`/app/agents/${agent.id}/talk`}>
+                  <Button variant="secondary" className="bg-violet-600/10 border-violet-500/30 hover:bg-violet-600/20 text-violet-300 hover:text-violet-200 px-3">
+                    <Radio className="w-3.5 h-3.5 mr-1" /> Talk
+                  </Button>
                 </Link>
                 <Button variant="destructive" size="icon" onClick={() => handleDelete(agent.id)}>
                   <Trash2 className="w-4 h-4" />
