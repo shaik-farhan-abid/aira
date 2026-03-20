@@ -1,0 +1,322 @@
+You are doing a full audit and completion pass of this Voice AI Agent Builder platform. 
+
+For EVERY item below:
+1. Check if it actually works end-to-end (not just "code exists" — actually test it)
+2. If broken or missing — fix it completely before moving to the next item
+3. Mark each one as DONE only when it works in the running app
+
+Work through this list in exact order. Do not skip anything.
+
+---
+
+## BLOCK 1 — AUTH & SECURITY
+
+[ ] 1.1 Email/password registration creates a user in DB with bcrypt-hashed password
+[ ] 1.2 Login sets a valid session cookie and redirects to /app/dashboard
+[ ] 1.3 Logged-out users hitting any /app/* route are redirected to /login
+[ ] 1.4 Google OAuth login works and creates/finds user in DB
+[ ] 1.5 All tenant API keys (OpenAI, Deepgram, ElevenLabs, Twilio, LiveKit, R2) are encrypted with AES-256-GCM before saving to DB
+[ ] 1.6 API keys are decrypted correctly when retrieved for use in voice pipeline
+[ ] 1.7 Every single API route verifies the session and returns 401 if not authenticated
+[ ] 1.8 Every single DB query filters by userId — no tenant can access another tenant's data
+[ ] 1.9 Settings > API Keys page has a "Test" button for each key that calls the real API and returns "Connected ✓" or specific error message
+[ ] 1.10 Changing password works — old password verified, new password hashed and saved
+
+---
+
+## BLOCK 2 — SUBSCRIPTION & BILLING
+
+[ ] 2.1 Stripe is fully initialized with real API keys (not placeholders)
+[ ] 2.2 Upgrade button on billing page creates a real Stripe Checkout session and redirects to Stripe
+[ ] 2.3 "Top up credits" button creates a Stripe Checkout session for a credit pack
+[ ] 2.4 Stripe webhook handler at POST /api/stripe/webhook processes these events:
+    - checkout.session.completed → add credits to user balance
+    - customer.subscription.created → update user plan in DB
+    - customer.subscription.updated → update user plan in DB
+    - customer.subscription.deleted → downgrade user to FREE
+    - invoice.payment_failed → send email alert via Resend
+[ ] 2.5 Stripe webhook signature is verified (not just trusted blindly)
+[ ] 2.6 After a successful Stripe payment, credits appear in user's balance immediately
+[ ] 2.7 Every completed call deducts the correct number of credits from user balance (1 credit = 1 minute, prorated to seconds)
+[ ] 2.8 A CreditTransaction record is written for every deduction with: type=USAGE, amount, balanceAfter, callId, description
+[ ] 2.9 Transaction history table on billing page shows all transactions paginated
+[ ] 2.10 If credits reach 0 mid-campaign, campaign is paused automatically and user gets an email
+[ ] 2.11 Email is sent via Resend when credit balance drops below 20
+[ ] 2.12 Current plan, renewal date, and credits balance are all shown accurately on billing page
+[ ] 2.13 "Manage subscription" links to Stripe customer portal
+
+---
+
+## BLOCK 3 — AGENT BUILDER
+
+[ ] 3.1 Creating a new agent saves all fields to DB and redirects to edit page
+[ ] 3.2 Editing an agent saves changes and shows "Saved" confirmation
+[ ] 3.3 Deleting an agent shows confirmation dialog then removes from DB
+[ ] 3.4 Duplicating an agent creates an exact copy with "Copy of X" name
+[ ] 3.5 Identity tab: name, description, language, status toggle all save correctly
+[ ] 3.6 Voice tab: ElevenLabs voices are fetched from API and displayed as a grid of cards
+[ ] 3.7 Voice tab: clicking PREVIEW on any voice card plays a real ElevenLabs TTS audio sample in the browser (not a static file)
+[ ] 3.8 Voice tab: the playing voice shows a live waveform animation while audio plays
+[ ] 3.9 Voice tab: TTS model selector (eleven_turbo_v2 / eleven_multilingual_v2) and speed slider (0.8x–1.3x) save correctly
+[ ] 3.10 Behavior tab: system prompt, greeting message, end-call message all save
+[ ] 3.11 Behavior tab: LLM model selector includes GPT-4o, GPT-4o-mini, AND a "Custom / Fine-tuned" option that reveals a text input for a custom model ID string
+[ ] 3.12 Behavior tab: temperature slider, max tokens slider, max call duration slider, silence timeout all save
+[ ] 3.13 Knowledge tab: toggle "Use knowledge base" on/off saves correctly
+[ ] 3.14 Knowledge tab: dropdown shows user's knowledge bases and attaches selected one to agent
+[ ] 3.15 Call Handling tab: transfer phone number saves correctly
+[ ] 3.16 Call Handling tab: escalation keywords field works — user can add/remove keyword chips, suggestions shown (human, manager, cancel, refund, complaint, stop)
+[ ] 3.17 Call Handling tab: STT model selector (nova-2, nova, base) and language code input save correctly
+[ ] 3.18 Test tab: browser dial pad shows 12-key numpad with phone number input and country code selector
+[ ] 3.19 Test tab: pressing CALL initiates a real Twilio outbound call to the entered number
+[ ] 3.20 Test tab: while call is live — agent waveform (purple) and caller waveform (teal) animate with real RMS amplitude data
+[ ] 3.21 Test tab: word-by-word live transcript appears — interim text in italic, final text as solid bubble
+[ ] 3.22 Test tab: call timer counts up in real time
+[ ] 3.23 Test tab: END CALL button actually hangs up the Twilio call
+[ ] 3.24 Agent cards on /app/agents list show: name, language badge, voice name, total call count, active/inactive toggle, last used date
+
+---
+
+## BLOCK 4 — KNOWLEDGE BASE
+
+[ ] 4.1 Creating a knowledge base (name + description) saves to DB
+[ ] 4.2 File upload accepts: PDF, DOCX, TXT, CSV, MD files
+[ ] 4.3 PDF files: text is extracted using pdf-parse (real extraction, not placeholder)
+[ ] 4.4 DOCX files: text is extracted using mammoth
+[ ] 4.5 TXT, MD files: content read directly
+[ ] 4.6 CSV files: rows converted to readable text
+[ ] 4.7 All uploaded files are stored in Cloudflare R2 (not in memory or local disk)
+[ ] 4.8 Extracted text is stored in KnowledgeFile.extractedText in DB
+[ ] 4.9 File status shows PROCESSING → READY (or FAILED) after upload
+[ ] 4.10 Word count is calculated and shown per file and per knowledge base
+[ ] 4.11 Deleting a file removes it from R2 and DB
+[ ] 4.12 During a live call, if agent has a KB attached — top 3 relevant text chunks are injected into the system prompt based on keyword matching against the transcript
+
+---
+
+## BLOCK 5 — LEADS MANAGEMENT
+
+[ ] 5.1 Leads table loads with pagination (25 per page)
+[ ] 5.2 Search bar filters by name, phone, company in real time
+[ ] 5.3 Filter by status works (Pending, Calling, Completed, Failed, No Answer, DNC, Callback)
+[ ] 5.4 Filter by campaign works
+[ ] 5.5 Manual "Add Lead" form saves: name, phone, email, company, notes, optional campaign assignment
+[ ] 5.6 CSV import step 1: file upload shows row count and column headers preview
+[ ] 5.7 CSV import step 2: interactive column mapping — each CSV header has a dropdown to map to (Name, Phone, Email, Company, Notes, Skip)
+[ ] 5.8 CSV import step 3: preview shows first 5 rows with mapped values, duplicate phone detection
+[ ] 5.9 CSV import step 4: imports successfully, shows count of imported vs skipped
+[ ] 5.10 Bulk select: checkboxes on rows, "Select all" checkbox in header
+[ ] 5.11 Bulk actions: Assign to campaign, Mark as DNC, Delete — all work
+[ ] 5.12 "Details" button on each row opens a slide-out drawer
+[ ] 5.13 Lead drawer shows: all lead info (editable inline), tags/metadata
+[ ] 5.14 Lead drawer shows: full call history for this lead — date, agent, duration, outcome, sentiment, summary
+[ ] 5.15 Lead drawer: WaveSurfer.js recording player for each past call (if recording exists)
+[ ] 5.16 Lead drawer: "Call Now" panel — select agent dropdown, dial button triggers real Twilio call
+[ ] 5.17 Lead status updates automatically when a call completes (PENDING → COMPLETED/FAILED/NO_ANSWER etc.)
+[ ] 5.18 Lead.attempts increments on every call attempt
+[ ] 5.19 Lead.lastCalledAt updates on every call attempt
+
+---
+
+## BLOCK 6 — CAMPAIGNS
+
+[ ] 6.1 Campaign creation form saves: name, description, agent selection, direction
+[ ] 6.2 Lead selection: searchable table of PENDING leads with checkboxes, shows selected count
+[ ] 6.3 Schedule settings save: immediate OR scheduled datetime with timezone selector (not hardcoded to NY — use real timezone list)
+[ ] 6.4 Concurrency settings save: max concurrent calls (1–50), calls per minute (1–30)
+[ ] 6.5 Retry settings save: max attempts per lead (1–5), retry after hours (1/2/4/8/24)
+[ ] 6.6 Campaign starts immediately when "Start Now" is clicked
+[ ] 6.7 Scheduled campaigns: node-cron checks every 30 seconds, starts campaign when scheduledAt <= now (respecting timezone)
+[ ] 6.8 Running campaign: scheduler picks PENDING leads up to maxConcurrentCalls limit and initiates Twilio calls
+[ ] 6.9 Auto retry: node-cron checks every 5 minutes for leads with status FAILED or NO_ANSWER where attempts < maxAttempts AND lastCalledAt < now - retryAfterHours — resets them to PENDING
+[ ] 6.10 Pause button: sets campaign to PAUSED, no new calls initiated
+[ ] 6.11 Resume button: sets campaign back to RUNNING
+[ ] 6.12 Cancel button: sets to CANCELLED, marks all PENDING leads as FAILED
+[ ] 6.13 Campaign detail page: large progress bar (X of Y leads called) updates in real time via SSE
+[ ] 6.14 Campaign detail page: stats row (Completed, Failed, No Answer, Active now) updates in real time
+[ ] 6.15 Campaign detail page: live call cards show — lead name, phone, duration timer, last transcript line
+[ ] 6.16 When all leads are called: campaign status set to COMPLETED, completion email sent via Resend
+[ ] 6.17 Campaign estimated credits shown before launch (total leads × avg call duration × credit rate)
+
+---
+
+## BLOCK 7 — VOICE PIPELINE
+
+[ ] 7.1 Outbound call initiated via Twilio REST API with correct TwiML returned on answer
+[ ] 7.2 TwiML connects call to WebSocket stream handler on answer
+[ ] 7.3 WebSocket receives μ-law 8kHz audio chunks from Twilio Media Streams
+[ ] 7.4 Audio chunks are streamed to Deepgram WebSocket in real time
+[ ] 7.5 Deepgram returns interim transcripts (word-by-word as caller speaks)
+[ ] 7.6 Deepgram returns final transcripts (complete utterances)
+[ ] 7.7 GPT-4o is called with stream: true — tokens stream back as they are generated (NOT waiting for full response)
+[ ] 7.8 Streaming GPT-4o tokens are piped directly to ElevenLabs TTS as they arrive
+[ ] 7.9 ElevenLabs audio chunks stream back and are sent to Twilio in real time
+[ ] 7.10 Agent greeting message is spoken immediately when call connects (before caller says anything)
+[ ] 7.11 If agent has a knowledge base: relevant KB chunks injected into GPT-4o system prompt on each turn
+[ ] 7.12 If caller says any escalation keyword: call is transferred to the transfer phone number via Twilio
+[ ] 7.13 Barge-in: if caller starts speaking while agent is speaking, agent audio stops and STT restarts immediately
+[ ] 7.14 Silence timeout: if caller is silent for silenceTimeout seconds, agent says a prompt ("Are you still there?")
+[ ] 7.15 Max call duration enforced: Twilio hangup initiated when maxCallDuration seconds reached
+[ ] 7.16 RMS amplitude computed from μ-law audio on each chunk and sent via SSE as:
+    { type: 'amplitude', callId, channel: 'agent'|'caller', rms: 0–1 }
+[ ] 7.17 Twilio call recording enabled on all calls (dual-channel if possible)
+[ ] 7.18 Twilio status callback (POST /api/voice/status) updates CallSession.status in DB
+[ ] 7.19 Twilio recording callback (POST /api/voice/recording): downloads MP3 from Twilio → uploads to Cloudflare R2 → saves R2 URL to CallSession.recordingUrl → deletes from Twilio
+
+---
+
+## BLOCK 8 — POST-CALL PROCESSING
+
+[ ] 8.1 On call end: duration calculated and saved to CallSession.durationSeconds
+[ ] 8.2 On call end: credits deducted (durationSeconds / 60 × 1 credit per minute)
+[ ] 8.3 On call end: CreditTransaction written with type=USAGE
+[ ] 8.4 On call end (async, non-blocking): GPT-4o called with full transcript to generate:
+    - 2–3 sentence call summary → saved to CallSession.summary
+    - Sentiment: positive/neutral/negative + score 0–1 → saved to CallSession.sentiment + sentimentScore
+    - Outcome classification: interested/not_interested/callback/no_answer/dnc → saved to CallSession.outcome
+[ ] 8.5 Lead status updated based on outcome (interested → COMPLETED, no_answer → NO_ANSWER, dnc → DNC, etc.)
+[ ] 8.6 Campaign counters updated: calledLeads++, completedLeads++ or failedLeads++
+[ ] 8.7 SSE event fired to dashboard: campaign.progress with updated counts
+[ ] 8.8 If configured: outbound webhook POSTed to user's webhook URL with call completion payload
+[ ] 8.9 If credits < 20 after deduction: low balance email sent via Resend (max once per 24h per user)
+
+---
+
+## BLOCK 9 — LIVE CALLS DASHBOARD (/app/live)
+
+[ ] 9.1 Page shows all currently active calls for the logged-in user
+[ ] 9.2 Each call card shows: lead name, phone, campaign name, agent name, live duration timer
+[ ] 9.3 Each call card has real-time agent waveform (purple) — bar heights driven by RMS amplitude from SSE
+[ ] 9.4 Each call card has real-time caller waveform (teal) — bar heights driven by RMS amplitude from SSE
+[ ] 9.5 Each call card shows the last 2 lines of transcript, auto-updating as new turns arrive
+[ ] 9.6 Clicking a call card opens a full-screen live call monitor drawer
+[ ] 9.7 Live call monitor — left panel: two stacked waveform displays (agent + caller) with "Speaking..." / "Listening..." labels
+[ ] 9.8 Live call monitor — right panel: scrolling transcript bubbles, agent right/purple, caller left/gray
+[ ] 9.9 Interim transcript text shows as italic before the turn is finalized
+[ ] 9.10 Final transcript text appears as a solid bubble with fade-in animation
+[ ] 9.11 Transcript panel auto-scrolls to latest bubble
+[ ] 9.12 Live credits counter shows current credits being consumed (updates every second based on call duration)
+[ ] 9.13 "End Call" button in monitor sends Twilio hangup and closes the monitor
+[ ] 9.14 "Transfer to Human" button transfers call to agent's configured transfer number
+[ ] 9.15 When a call ends, its card disappears from the live calls grid within 3 seconds
+
+---
+
+## BLOCK 10 — CALL LOGS (/app/calls)
+
+[ ] 10.1 Full paginated call history table loads correctly (20 per page)
+[ ] 10.2 Filters work: date range picker, agent selector, campaign selector, status, outcome, sentiment
+[ ] 10.3 Search by lead name or phone number works
+[ ] 10.4 Clicking a row opens the call detail drawer
+[ ] 10.5 Call detail drawer — recording player: WaveSurfer.js renders full waveform of the MP3 from R2
+[ ] 10.6 Recording player: play/pause, scrub by clicking waveform, 1x/1.5x/2x speed, download button
+[ ] 10.7 Transcript panel: all turns shown as bubbles — agent (right/purple), caller (left/gray)
+[ ] 10.8 Each transcript bubble shows: speaker label, text, timestamp (MM:SS from call start)
+[ ] 10.9 Clicking a transcript bubble seeks the audio player to that exact timestamp
+[ ] 10.10 Search within transcript works — matching text highlighted in bubbles
+[ ] 10.11 Metadata panel shows: outcome (editable dropdown), sentiment badge + score, AI summary, credits used, duration, Twilio SID
+[ ] 10.12 Notes field is editable and auto-saves on blur
+[ ] 10.13 "Export transcript" button downloads .txt file with full speaker-labeled transcript
+[ ] 10.14 Sentiment and outcome update correctly after post-call processing completes
+
+---
+
+## BLOCK 11 — ANALYTICS (/app/analytics)
+
+[ ] 11.1 Date range selector works: 7 days, 30 days, 90 days, custom range
+[ ] 11.2 KPI cards show real data: Total Calls, Total Duration, Avg Duration, Connection Rate %, Conversion Rate %, Credits Used
+[ ] 11.3 Calls per day bar chart renders with correct data, colored by outcome
+[ ] 11.4 Outcome breakdown donut chart renders with correct counts and percentages
+[ ] 11.5 Sentiment over time area chart renders (positive/neutral/negative stacked)
+[ ] 11.6 Agent performance table: each agent row shows calls, avg duration, connection rate, top outcome
+[ ] 11.7 Campaign performance table: name, leads, called %, conversion rate, credits used, status
+[ ] 11.8 Credits consumption line chart renders correctly
+[ ] 11.9 All charts update when date range changes (no stale data)
+[ ] 11.10 Export as CSV button downloads a CSV with all call data for the selected date range
+
+---
+
+## BLOCK 12 — SETTINGS (/app/settings)
+
+[ ] 12.1 Profile tab: name and email update and save correctly
+[ ] 12.2 Profile tab: avatar upload works and image is stored (R2 or similar)
+[ ] 12.3 Profile tab: timezone preference saves and is used in campaign scheduler
+[ ] 12.4 Profile tab: email notification preferences save (low credits, campaign complete, call failed)
+[ ] 12.5 Profile tab: change password — old password verified, new password saved hashed
+[ ] 12.6 API Keys tab: all key fields are password-type inputs with show/hide toggle
+[ ] 12.7 API Keys tab: each key section has its own Save button that saves only that section
+[ ] 12.8 API Keys tab: "Test" button for each provider calls the real API and shows result
+    - Deepgram: test with a dummy transcription request
+    - OpenAI: test with models.list() call
+    - ElevenLabs: test with voices.list() call
+    - Twilio: test with account.fetch() call
+    - LiveKit: test token generation
+    - Cloudflare R2: test with listBuckets() or a small upload
+[ ] 12.9 API Keys tab: last updated timestamp shown per section
+[ ] 12.10 Webhooks tab: webhook URL and secret save correctly
+[ ] 12.11 Webhooks tab: event checkboxes (call.completed, call.failed, campaign.completed) save
+[ ] 12.12 Webhooks tab: "Send test event" button POSTs a sample payload to the configured URL and shows status code response
+[ ] 12.13 Webhooks tab: last 10 webhook delivery attempts shown with timestamp and HTTP status
+
+---
+
+## BLOCK 13 — REAL-TIME SSE INFRASTRUCTURE
+
+[ ] 13.1 GET /api/calls/live is an SSE endpoint that keeps connection open
+[ ] 13.2 On new call started: event pushed to all connected clients for that userId
+[ ] 13.3 On new transcript turn (interim + final): event pushed immediately
+[ ] 13.4 On RMS amplitude: event pushed on every audio chunk (~every 20ms)
+[ ] 13.5 On call ended: event pushed with final outcome
+[ ] 13.6 On campaign progress update: event pushed with new counts
+[ ] 13.7 SSE connections survive 60+ seconds without dropping (heartbeat/ping every 15s)
+[ ] 13.8 Browser reconnects automatically if SSE connection drops
+[ ] 13.9 Memory Map of active SSE connections is cleaned up when client disconnects
+
+---
+
+## BLOCK 14 — EMAIL NOTIFICATIONS
+
+[ ] 14.1 Welcome email sent on new user registration (Resend)
+[ ] 14.2 Low credits warning email when balance drops below 20
+[ ] 14.3 Campaign completion email with summary stats (total called, outcomes breakdown)
+[ ] 14.4 Payment failed email when Stripe invoice fails
+[ ] 14.5 All emails use a consistent HTML template (not plain text)
+
+---
+
+## BLOCK 15 — UI/UX COMPLETENESS
+
+[ ] 15.1 Every page that loads data shows a skeleton loader while fetching
+[ ] 15.2 Every list page has a helpful empty state with a CTA button when there's no data
+[ ] 15.3 Every async action (save, delete, import, call) shows a loading spinner and then a toast notification
+[ ] 15.4 All destructive actions (delete agent, delete lead, cancel campaign) have a confirmation dialog
+[ ] 15.5 Sidebar navigation highlights the active page
+[ ] 15.6 Live Calls nav item shows a badge with the count of currently active calls
+[ ] 15.7 Credits balance is shown in the sidebar or header and updates in real time
+[ ] 15.8 Dark mode toggle works and preference is persisted
+[ ] 15.9 App is usable on tablet screen sizes (sidebar collapses)
+[ ] 15.10 All forms show inline validation errors (required fields, phone format, etc.)
+[ ] 15.11 No console errors in the browser on any page
+[ ] 15.12 No unhandled promise rejections in the server logs
+
+---
+
+## BLOCK 16 — SECURITY & RELIABILITY
+
+[ ] 16.1 All API routes have try/catch with proper error responses (not unhandled crashes)
+[ ] 16.2 Rate limiting on auth routes (login, register) — max 10 requests per minute per IP
+[ ] 16.3 Twilio webhook signature verified on all incoming Twilio requests
+[ ] 16.4 Stripe webhook signature verified
+[ ] 16.5 File upload: file type validated server-side (not just client-side)
+[ ] 16.6 File upload: max file size enforced (10MB per file)
+[ ] 16.7 Phone numbers validated before initiating any Twilio call
+[ ] 16.8 Campaign scheduler does not initiate calls if user credits = 0
+[ ] 16.9 No API keys or secrets logged to console
+[ ] 16.10 Database connection pooling configured (connection_limit in DATABASE_URL)
+
+---
+
+When every checkbox above is confirmed working, the platform is production-ready. 
+
+Do NOT mark anything as done unless you have actually verified it works in the running application. If something is broken, fix it completely before moving on.
+
+Start with Block 1 and work through in order.

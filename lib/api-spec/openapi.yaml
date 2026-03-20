@@ -1,0 +1,1578 @@
+openapi: 3.1.0
+info:
+  title: Api
+  version: 0.1.0
+  description: Voice AI Agent Builder API
+servers:
+  - url: /api
+    description: Base API path
+tags:
+  - name: health
+    description: Health operations
+  - name: auth
+    description: Authentication
+  - name: agents
+    description: AI Agents
+  - name: knowledge
+    description: Knowledge bases
+  - name: leads
+    description: Lead management
+  - name: campaigns
+    description: Call campaigns
+  - name: calls
+    description: Call sessions
+  - name: analytics
+    description: Analytics
+  - name: billing
+    description: Billing and credits
+  - name: settings
+    description: User settings
+
+paths:
+  /healthz:
+    get:
+      operationId: healthCheck
+      tags: [health]
+      summary: Health check
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+
+  /auth/me:
+    get:
+      operationId: getMe
+      tags: [auth]
+      summary: Get current user
+      responses:
+        "200":
+          description: Current user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "401":
+          description: Unauthorized
+
+  /auth/login:
+    post:
+      operationId: login
+      tags: [auth]
+      summary: Login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Login success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "401":
+          description: Invalid credentials
+
+  /auth/register:
+    post:
+      operationId: register
+      tags: [auth]
+      summary: Register new user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+      responses:
+        "201":
+          description: Registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "409":
+          description: Email already exists
+
+  /auth/logout:
+    post:
+      operationId: logout
+      tags: [auth]
+      summary: Logout
+      responses:
+        "200":
+          description: Logged out
+
+  /agents:
+    get:
+      operationId: listAgents
+      tags: [agents]
+      summary: List all agents
+      responses:
+        "200":
+          description: Agents list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Agent"
+    post:
+      operationId: createAgent
+      tags: [agents]
+      summary: Create agent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAgentRequest"
+      responses:
+        "201":
+          description: Agent created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Agent"
+
+  /agents/{id}:
+    get:
+      operationId: getAgent
+      tags: [agents]
+      summary: Get agent by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Agent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Agent"
+        "404":
+          description: Not found
+    put:
+      operationId: updateAgent
+      tags: [agents]
+      summary: Update agent
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateAgentRequest"
+      responses:
+        "200":
+          description: Updated agent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Agent"
+    delete:
+      operationId: deleteAgent
+      tags: [agents]
+      summary: Delete agent
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Deleted
+
+  /knowledge:
+    get:
+      operationId: listKnowledgeBases
+      tags: [knowledge]
+      summary: List knowledge bases
+      responses:
+        "200":
+          description: Knowledge bases
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/KnowledgeBase"
+    post:
+      operationId: createKnowledgeBase
+      tags: [knowledge]
+      summary: Create knowledge base
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateKnowledgeBaseRequest"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KnowledgeBase"
+
+  /knowledge/{id}:
+    get:
+      operationId: getKnowledgeBase
+      tags: [knowledge]
+      summary: Get knowledge base
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Knowledge base
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KnowledgeBase"
+    delete:
+      operationId: deleteKnowledgeBase
+      tags: [knowledge]
+      summary: Delete knowledge base
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Deleted
+
+  /leads:
+    get:
+      operationId: listLeads
+      tags: [leads]
+      summary: List leads
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+        - name: campaignId
+          in: query
+          schema:
+            type: string
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: number
+        - name: limit
+          in: query
+          schema:
+            type: number
+      responses:
+        "200":
+          description: Leads
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LeadsResponse"
+    post:
+      operationId: createLead
+      tags: [leads]
+      summary: Create lead
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateLeadRequest"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Lead"
+
+  /leads/import:
+    post:
+      operationId: importLeads
+      tags: [leads]
+      summary: Import leads from CSV data
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImportLeadsRequest"
+      responses:
+        "200":
+          description: Import result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportLeadsResponse"
+
+  /leads/{id}:
+    put:
+      operationId: updateLead
+      tags: [leads]
+      summary: Update lead
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateLeadRequest"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Lead"
+    delete:
+      operationId: deleteLead
+      tags: [leads]
+      summary: Delete lead
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Deleted
+
+  /campaigns:
+    get:
+      operationId: listCampaigns
+      tags: [campaigns]
+      summary: List campaigns
+      responses:
+        "200":
+          description: Campaigns
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Campaign"
+    post:
+      operationId: createCampaign
+      tags: [campaigns]
+      summary: Create campaign
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCampaignRequest"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Campaign"
+
+  /campaigns/{id}:
+    get:
+      operationId: getCampaign
+      tags: [campaigns]
+      summary: Get campaign
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Campaign
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Campaign"
+    put:
+      operationId: updateCampaign
+      tags: [campaigns]
+      summary: Update campaign
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCampaignRequest"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Campaign"
+    delete:
+      operationId: deleteCampaign
+      tags: [campaigns]
+      summary: Delete campaign
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Deleted
+
+  /campaigns/{id}/start:
+    post:
+      operationId: startCampaign
+      tags: [campaigns]
+      summary: Start campaign
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Started
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Campaign"
+
+  /campaigns/{id}/pause:
+    post:
+      operationId: pauseCampaign
+      tags: [campaigns]
+      summary: Pause campaign
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Paused
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Campaign"
+
+  /calls:
+    get:
+      operationId: listCalls
+      tags: [calls]
+      summary: List calls
+      parameters:
+        - name: agentId
+          in: query
+          schema:
+            type: string
+        - name: campaignId
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+        - name: outcome
+          in: query
+          schema:
+            type: string
+        - name: dateFrom
+          in: query
+          schema:
+            type: string
+        - name: dateTo
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: number
+        - name: limit
+          in: query
+          schema:
+            type: number
+      responses:
+        "200":
+          description: Calls
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CallsResponse"
+
+  /calls/{id}:
+    get:
+      operationId: getCall
+      tags: [calls]
+      summary: Get call detail
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Call detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CallSession"
+
+  /calls/{id}/notes:
+    post:
+      operationId: updateCallNotes
+      tags: [calls]
+      summary: Update call notes
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCallNotesRequest"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CallSession"
+
+  /analytics/summary:
+    get:
+      operationId: getAnalyticsSummary
+      tags: [analytics]
+      summary: Get analytics summary
+      responses:
+        "200":
+          description: Summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalyticsSummary"
+
+  /analytics/calls:
+    get:
+      operationId: getCallsAnalytics
+      tags: [analytics]
+      summary: Get calls analytics
+      parameters:
+        - name: days
+          in: query
+          schema:
+            type: number
+      responses:
+        "200":
+          description: Calls analytics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CallsAnalytics"
+
+  /analytics/credits:
+    get:
+      operationId: getCreditsAnalytics
+      tags: [analytics]
+      summary: Get credits analytics
+      responses:
+        "200":
+          description: Credits analytics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreditsAnalytics"
+
+  /billing/usage:
+    get:
+      operationId: getBillingUsage
+      tags: [billing]
+      summary: Get billing usage
+      responses:
+        "200":
+          description: Usage
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BillingUsage"
+
+  /billing/transactions:
+    get:
+      operationId: getTransactions
+      tags: [billing]
+      summary: Get credit transactions
+      responses:
+        "200":
+          description: Transactions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CreditTransaction"
+
+  /settings/profile:
+    get:
+      operationId: getProfile
+      tags: [settings]
+      summary: Get user profile
+      responses:
+        "200":
+          description: Profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+    put:
+      operationId: updateProfile
+      tags: [settings]
+      summary: Update profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateProfileRequest"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+
+  /settings/api-keys:
+    get:
+      operationId: getApiKeys
+      tags: [settings]
+      summary: Get API keys (masked)
+      responses:
+        "200":
+          description: API keys
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiKeys"
+    put:
+      operationId: updateApiKeys
+      tags: [settings]
+      summary: Update API keys
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateApiKeysRequest"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiKeys"
+
+components:
+  schemas:
+    HealthStatus:
+      type: object
+      properties:
+        status:
+          type: string
+      required:
+        - status
+
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+        name:
+          type: string
+        image:
+          type: string
+          nullable: true
+        plan:
+          type: string
+          enum: [FREE, STARTER, GROWTH, ENTERPRISE]
+        aiCredits:
+          type: number
+        createdAt:
+          type: string
+      required:
+        - id
+        - email
+        - name
+        - plan
+        - aiCredits
+        - createdAt
+
+    LoginRequest:
+      type: object
+      properties:
+        email:
+          type: string
+        password:
+          type: string
+      required:
+        - email
+        - password
+
+    RegisterRequest:
+      type: object
+      properties:
+        email:
+          type: string
+        password:
+          type: string
+        name:
+          type: string
+      required:
+        - email
+        - password
+        - name
+
+    AuthResponse:
+      type: object
+      properties:
+        user:
+          $ref: "#/components/schemas/User"
+        token:
+          type: string
+      required:
+        - user
+        - token
+
+    Agent:
+      type: object
+      properties:
+        id:
+          type: string
+        userId:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        systemPrompt:
+          type: string
+        voice:
+          type: string
+        language:
+          type: string
+        sttProvider:
+          type: string
+        llmModel:
+          type: string
+        ttsProvider:
+          type: string
+        greetingMessage:
+          type: string
+        maxCallDuration:
+          type: number
+        transferNumber:
+          type: string
+          nullable: true
+        isActive:
+          type: boolean
+        callCount:
+          type: number
+        lastUsed:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+      required:
+        - id
+        - userId
+        - name
+        - systemPrompt
+        - voice
+        - language
+        - sttProvider
+        - llmModel
+        - ttsProvider
+        - greetingMessage
+        - maxCallDuration
+        - isActive
+        - callCount
+        - createdAt
+        - updatedAt
+
+    CreateAgentRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        systemPrompt:
+          type: string
+        voice:
+          type: string
+        language:
+          type: string
+        sttProvider:
+          type: string
+        llmModel:
+          type: string
+        ttsProvider:
+          type: string
+        greetingMessage:
+          type: string
+        maxCallDuration:
+          type: number
+        transferNumber:
+          type: string
+          nullable: true
+        isActive:
+          type: boolean
+      required:
+        - name
+        - systemPrompt
+        - voice
+        - language
+        - sttProvider
+        - llmModel
+        - ttsProvider
+        - greetingMessage
+        - maxCallDuration
+        - isActive
+
+    UpdateAgentRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        systemPrompt:
+          type: string
+        voice:
+          type: string
+        language:
+          type: string
+        sttProvider:
+          type: string
+        llmModel:
+          type: string
+        ttsProvider:
+          type: string
+        greetingMessage:
+          type: string
+        maxCallDuration:
+          type: number
+        transferNumber:
+          type: string
+          nullable: true
+        isActive:
+          type: boolean
+
+    KnowledgeBase:
+      type: object
+      properties:
+        id:
+          type: string
+        userId:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        files:
+          type: array
+          items:
+            $ref: "#/components/schemas/KnowledgeFile"
+        createdAt:
+          type: string
+      required:
+        - id
+        - userId
+        - name
+        - files
+        - createdAt
+
+    KnowledgeFile:
+      type: object
+      properties:
+        id:
+          type: string
+        knowledgeBaseId:
+          type: string
+        fileName:
+          type: string
+        fileUrl:
+          type: string
+        fileType:
+          type: string
+        fileSize:
+          type: number
+        status:
+          type: string
+          enum: [PROCESSING, READY, FAILED]
+        extractedText:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+      required:
+        - id
+        - knowledgeBaseId
+        - fileName
+        - fileUrl
+        - fileType
+        - fileSize
+        - status
+        - createdAt
+
+    CreateKnowledgeBaseRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+      required:
+        - name
+
+    Lead:
+      type: object
+      properties:
+        id:
+          type: string
+        userId:
+          type: string
+        campaignId:
+          type: string
+          nullable: true
+        name:
+          type: string
+        phone:
+          type: string
+        email:
+          type: string
+          nullable: true
+        metadata:
+          type: object
+          nullable: true
+        status:
+          type: string
+          enum: [PENDING, CALLED, COMPLETED, FAILED, DNC]
+        createdAt:
+          type: string
+      required:
+        - id
+        - userId
+        - name
+        - phone
+        - status
+        - createdAt
+
+    LeadsResponse:
+      type: object
+      properties:
+        leads:
+          type: array
+          items:
+            $ref: "#/components/schemas/Lead"
+        total:
+          type: number
+        page:
+          type: number
+        limit:
+          type: number
+      required:
+        - leads
+        - total
+        - page
+        - limit
+
+    CreateLeadRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        phone:
+          type: string
+        email:
+          type: string
+          nullable: true
+        campaignId:
+          type: string
+          nullable: true
+        metadata:
+          type: object
+          nullable: true
+      required:
+        - name
+        - phone
+
+    UpdateLeadRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        phone:
+          type: string
+        email:
+          type: string
+          nullable: true
+        campaignId:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum: [PENDING, CALLED, COMPLETED, FAILED, DNC]
+        metadata:
+          type: object
+          nullable: true
+
+    ImportLeadsRequest:
+      type: object
+      properties:
+        leads:
+          type: array
+          items:
+            $ref: "#/components/schemas/CreateLeadRequest"
+        campaignId:
+          type: string
+          nullable: true
+      required:
+        - leads
+
+    ImportLeadsResponse:
+      type: object
+      properties:
+        imported:
+          type: number
+        failed:
+          type: number
+        total:
+          type: number
+      required:
+        - imported
+        - failed
+        - total
+
+    Campaign:
+      type: object
+      properties:
+        id:
+          type: string
+        userId:
+          type: string
+        agentId:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum: [DRAFT, SCHEDULED, RUNNING, PAUSED, COMPLETED]
+        scheduledAt:
+          type: string
+          nullable: true
+        timezone:
+          type: string
+        maxConcurrentCalls:
+          type: number
+        callsPerMinute:
+          type: number
+        totalLeads:
+          type: number
+        calledLeads:
+          type: number
+        agentName:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+      required:
+        - id
+        - userId
+        - agentId
+        - name
+        - status
+        - timezone
+        - maxConcurrentCalls
+        - callsPerMinute
+        - totalLeads
+        - calledLeads
+        - createdAt
+        - updatedAt
+
+    CreateCampaignRequest:
+      type: object
+      properties:
+        agentId:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        scheduledAt:
+          type: string
+          nullable: true
+        timezone:
+          type: string
+        maxConcurrentCalls:
+          type: number
+        callsPerMinute:
+          type: number
+        leadIds:
+          type: array
+          items:
+            type: string
+      required:
+        - agentId
+        - name
+        - timezone
+        - maxConcurrentCalls
+        - callsPerMinute
+
+    UpdateCampaignRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        agentId:
+          type: string
+        scheduledAt:
+          type: string
+          nullable: true
+        timezone:
+          type: string
+        maxConcurrentCalls:
+          type: number
+        callsPerMinute:
+          type: number
+        status:
+          type: string
+          enum: [DRAFT, SCHEDULED, RUNNING, PAUSED, COMPLETED]
+
+    CallSession:
+      type: object
+      properties:
+        id:
+          type: string
+        userId:
+          type: string
+        agentId:
+          type: string
+        leadId:
+          type: string
+          nullable: true
+        campaignId:
+          type: string
+          nullable: true
+        twilioCallSid:
+          type: string
+          nullable: true
+        direction:
+          type: string
+          enum: [INBOUND, OUTBOUND]
+        status:
+          type: string
+          enum: [INITIATED, RINGING, IN_PROGRESS, COMPLETED, FAILED, NO_ANSWER]
+        startedAt:
+          type: string
+          nullable: true
+        endedAt:
+          type: string
+          nullable: true
+        durationSeconds:
+          type: number
+          nullable: true
+        creditsUsed:
+          type: number
+          nullable: true
+        recordingUrl:
+          type: string
+          nullable: true
+        transcript:
+          type: array
+          items:
+            $ref: "#/components/schemas/TranscriptTurn"
+        sentiment:
+          type: string
+          nullable: true
+        outcome:
+          type: string
+          nullable: true
+        notes:
+          type: string
+          nullable: true
+        agentName:
+          type: string
+          nullable: true
+        leadName:
+          type: string
+          nullable: true
+        leadPhone:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+      required:
+        - id
+        - userId
+        - agentId
+        - direction
+        - status
+        - transcript
+        - createdAt
+
+    TranscriptTurn:
+      type: object
+      properties:
+        id:
+          type: string
+        callSessionId:
+          type: string
+        speaker:
+          type: string
+          enum: [AGENT, CALLER]
+        text:
+          type: string
+        timestamp:
+          type: string
+        confidence:
+          type: number
+          nullable: true
+      required:
+        - id
+        - callSessionId
+        - speaker
+        - text
+        - timestamp
+
+    UpdateCallNotesRequest:
+      type: object
+      properties:
+        notes:
+          type: string
+      required:
+        - notes
+
+    CallsResponse:
+      type: object
+      properties:
+        calls:
+          type: array
+          items:
+            $ref: "#/components/schemas/CallSession"
+        total:
+          type: number
+        page:
+          type: number
+        limit:
+          type: number
+      required:
+        - calls
+        - total
+        - page
+        - limit
+
+    AnalyticsSummary:
+      type: object
+      properties:
+        totalAgents:
+          type: number
+        activeCampaigns:
+          type: number
+        callsToday:
+          type: number
+        creditsRemaining:
+          type: number
+        totalCallsThisMonth:
+          type: number
+        avgCallDuration:
+          type: number
+        successRate:
+          type: number
+      required:
+        - totalAgents
+        - activeCampaigns
+        - callsToday
+        - creditsRemaining
+        - totalCallsThisMonth
+        - avgCallDuration
+        - successRate
+
+    CallsAnalytics:
+      type: object
+      properties:
+        dailyCalls:
+          type: array
+          items:
+            $ref: "#/components/schemas/DailyCallStat"
+        outcomeDistribution:
+          type: array
+          items:
+            $ref: "#/components/schemas/OutcomeStat"
+        sentimentBreakdown:
+          type: array
+          items:
+            $ref: "#/components/schemas/SentimentStat"
+        agentPerformance:
+          type: array
+          items:
+            $ref: "#/components/schemas/AgentPerformanceStat"
+      required:
+        - dailyCalls
+        - outcomeDistribution
+        - sentimentBreakdown
+        - agentPerformance
+
+    DailyCallStat:
+      type: object
+      properties:
+        date:
+          type: string
+        calls:
+          type: number
+        duration:
+          type: number
+      required:
+        - date
+        - calls
+        - duration
+
+    OutcomeStat:
+      type: object
+      properties:
+        outcome:
+          type: string
+        count:
+          type: number
+        percentage:
+          type: number
+      required:
+        - outcome
+        - count
+        - percentage
+
+    SentimentStat:
+      type: object
+      properties:
+        date:
+          type: string
+        positive:
+          type: number
+        neutral:
+          type: number
+        negative:
+          type: number
+      required:
+        - date
+        - positive
+        - neutral
+        - negative
+
+    AgentPerformanceStat:
+      type: object
+      properties:
+        agentId:
+          type: string
+        agentName:
+          type: string
+        totalCalls:
+          type: number
+        successRate:
+          type: number
+        avgDuration:
+          type: number
+      required:
+        - agentId
+        - agentName
+        - totalCalls
+        - successRate
+        - avgDuration
+
+    CreditsAnalytics:
+      type: object
+      properties:
+        balance:
+          type: number
+        consumed:
+          type: number
+        dailyUsage:
+          type: array
+          items:
+            $ref: "#/components/schemas/DailyUsageStat"
+      required:
+        - balance
+        - consumed
+        - dailyUsage
+
+    DailyUsageStat:
+      type: object
+      properties:
+        date:
+          type: string
+        credits:
+          type: number
+      required:
+        - date
+        - credits
+
+    BillingUsage:
+      type: object
+      properties:
+        plan:
+          type: string
+        creditsBalance:
+          type: number
+        creditsUsedThisMonth:
+          type: number
+        callsThisMonth:
+          type: number
+        minutesThisMonth:
+          type: number
+      required:
+        - plan
+        - creditsBalance
+        - creditsUsedThisMonth
+        - callsThisMonth
+        - minutesThisMonth
+
+    CreditTransaction:
+      type: object
+      properties:
+        id:
+          type: string
+        userId:
+          type: string
+        type:
+          type: string
+          enum: [PURCHASE, USAGE, REFUND, BONUS]
+        amount:
+          type: number
+        description:
+          type: string
+        createdAt:
+          type: string
+      required:
+        - id
+        - userId
+        - type
+        - amount
+        - description
+        - createdAt
+
+    ApiKeys:
+      type: object
+      properties:
+        deepgramApiKey:
+          type: string
+          nullable: true
+        openaiApiKey:
+          type: string
+          nullable: true
+        elevenLabsApiKey:
+          type: string
+          nullable: true
+        twilioAccountSid:
+          type: string
+          nullable: true
+        twilioAuthToken:
+          type: string
+          nullable: true
+        twilioPhoneNumber:
+          type: string
+          nullable: true
+      required: []
+
+    UpdateApiKeysRequest:
+      type: object
+      properties:
+        deepgramApiKey:
+          type: string
+          nullable: true
+        openaiApiKey:
+          type: string
+          nullable: true
+        elevenLabsApiKey:
+          type: string
+          nullable: true
+        twilioAccountSid:
+          type: string
+          nullable: true
+        twilioAuthToken:
+          type: string
+          nullable: true
+        twilioPhoneNumber:
+          type: string
+          nullable: true
+
+    UpdateProfileRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        email:
+          type: string
+      required:
+        - name
+        - email

@@ -1,0 +1,975 @@
+Build a production-ready, multi-tenant Voice AI Agent Builder SaaS platform. This is a complete business tool that any company can use to deploy AI voice agents for calls. The UI must be clean, intuitive, and business-friendly — powerful but never overwhelming.
+
+---
+
+## TECH STACK
+
+- Framework: Next.js 14 (App Router, TypeScript strict mode)
+- Styling: Tailwind CSS + shadcn/ui
+- Database: PostgreSQL via Prisma ORM
+- Auth: NextAuth.js (email/password + Google OAuth)
+- Voice infrastructure: LiveKit (WebRTC + SIP + noise cancellation)
+- Telephony: Twilio (outbound calls, inbound SIP trunking, call recording)
+- STT: Deepgram (streaming, real-time word-by-word transcription)
+- LLM: OpenAI GPT-4o (with fine-tune model ID support)
+- TTS: ElevenLabs (streaming audio, voice preview, voice cloning support)
+- Audio storage: Cloudflare R2 (call recordings, uploaded files)
+- File handling: multer + pdf-parse + mammoth + csv-parser
+- Real-time: LiveKit Data Channels + Server-Sent Events (no Pusher needed)
+- Audio waveform: WaveSurfer.js
+- Charts: Recharts
+- Scheduling: node-cron (in-process, no Inngest)
+- Payments: Stripe (subscription + usage-based credits)
+- Email: Resend
+- Encryption: Node.js crypto AES-256-GCM for tenant API keys
+- Deployment: Replit (persistent server, not Vercel)
+
+---
+
+## DATABASE SCHEMA (Prisma — full schema)
+```prisma
+model User {
+  id                    String   @id @default(cuid())
+  email                 String   @unique
+  name                  String?
+  image                 String?
+  password              String?
+  plan                  Plan     @default(FREE)
+  aiCredits             Float    @default(100)
+  stripeCustomerId      String?
+  stripeSubscriptionId  String?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  agents                Agent[]
+  knowledgeBases        KnowledgeBase[]
+  leads                 Lead[]
+  campaigns             Campaign[]
+  callSessions          CallSession[]
+  apiKeys               TenantApiKey?
+  creditTransactions    CreditTransaction[]
+}
+
+model TenantApiKey {
+  id                    String   @id @default(cuid())
+  userId                String   @unique
+  user                  User     @relation(fields: [userId], references: [id])
+  deepgramKey           String?
+  openaiKey             String?
+  elevenlabsKey         String?
+  twilioSid             String?
+  twilioToken           String?
+  twilioPhone           String?
+  livekitUrl            String?
+  livekitApiKey         String?
+  livekitSecret         String?
+  cloudflareAccountId   String?
+  cloudflareR2Key       String?
+  cloudflareR2Secret    String?
+  cloudflareR2Bucket    String?
+  updatedAt             DateTime @updatedAt
+}
+
+model Agent {
+  id                    String   @id @default(cuid())
+  userId                String
+  user                  User     @relation(fields: [userId], references: [id])
+  name                  String
+  description           String?
+  isActive              Boolean  @default(true)
+  language              String   @default("en")
+  systemPrompt          Text
+  greetingMessage       String
+  endCallMessage        String   @default("Thank you for your time. Goodbye!")
+  transferNumber        String?
+  transferKeywords      String[] @default([])
+  maxCallDuration       Int      @default(300)
+  silenceTimeout        Int      @default(5)
+  sttProvider           String   @default("deepgram")
+  sttModel              String   @default("nova-2")
+  sttLanguage           String   @default("en-US")
+  llmProvider           String   @default("openai")
+  llmModel              String   @default("gpt-4o")
+  llmTemperature        Float    @default(0.7)
+  llmMaxTokens          Int      @default(200)
+  ttsProvider           String   @default("elevenlabs")
+  ttsVoiceId            String   @default("21m00Tcm4TlvDq8ikWAM")
+  ttsVoiceName          String   @default("Rachel")
+  ttsModel              String   @default("eleven_turbo_v2")
+  ttsSpeed              Float    @default(1.0)
+  useKnowledgeBase      Boolean  @default(false)
+  knowledgeBaseId       String?
+  knowledgeBase         KnowledgeBase? @relation(fields: [knowledgeBaseId], references: [id])
+  interruptionSensitivity Float  @default(0.5)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  campaigns             Campaign[]
+  callSessions          CallSession[]
+}
+
+model KnowledgeBase {
+  id          String          @id @default(cuid())
+  userId      String
+  user        User            @relation(fields: [userId], references: [id])
+  name        String
+  description String?
+  files       KnowledgeFile[]
+  agents      Agent[]
+  createdAt   DateTime        @default(now())
+}
+
+model KnowledgeFile {
+  id              String        @id @default(cuid())
+  knowledgeBaseId String
+  knowledgeBase   KnowledgeBase @relation(fields: [knowledgeBaseId], references: [id], onDelete: Cascade)
+  fileName        String
+  fileUrl         String
+  fileType        String
+  fileSizeBytes   Int
+  status          FileStatus    @default(PROCESSING)
+  extractedText   String?       @db.Text
+  wordCount       Int?
+  createdAt       DateTime      @default(now())
+}
+
+model Lead {
+  id           String       @id @default(cuid())
+  userId       String
+  user         User         @relation(fields: [userId], references: [id])
+  campaignId   String?
+  campaign     Campaign?    @relation(fields: [campaignId], references: [id])
+  name         String
+  phone        String
+  email        String?
+  company      String?
+  notes        String?
+  metadata     Json?
+  status       LeadStatus   @default(PENDING)
+  attempts     Int          @default(0)
+  lastCalledAt DateTime?
+  createdAt    DateTime     @default(now())
+  callSessions CallSession[]
+}
+
+model Campaign {
+  id                  String         @id @default(cuid())
+  userId              String
+  user                User           @relation(fields: [userId], references: [id])
+  agentId             String
+  agent               Agent          @relation(fields: [agentId], references: [id])
+  name                String
+  description         String?
+  status              CampaignStatus @default(DRAFT)
+  scheduledAt         DateTime?
+  timezone            String         @default("UTC")
+  maxConcurrentCalls  Int            @default(5)
+  callsPerMinute      Int            @default(10)
+  maxAttempts         Int            @default(3)
+  retryAfterHours     Int            @default(2)
+  totalLeads          Int            @default(0)
+  calledLeads         Int            @default(0)
+  completedLeads      Int            @default(0)
+  failedLeads         Int            @default(0)
+  leads               Lead[]
+  callSessions        CallSession[]
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+}
+
+model CallSession {
+  id               String          @id @default(cuid())
+  userId           String
+  user             User            @relation(fields: [userId], references: [id])
+  agentId          String
+  agent            Agent           @relation(fields: [agentId], references: [id])
+  leadId           String?
+  lead             Lead?           @relation(fields: [leadId], references: [id])
+  campaignId       String?
+  campaign         Campaign?       @relation(fields: [campaignId], references: [id])
+  twilioCallSid    String?
+  livekitRoomName  String?
+  direction        CallDirection   @default(OUTBOUND)
+  status           CallStatus      @default(INITIATED)
+  startedAt        DateTime?
+  endedAt          DateTime?
+  durationSeconds  Int?
+  creditsUsed      Float?
+  recordingUrl     String?
+  recordingFileKey String?
+  transcript       TranscriptTurn[]
+  sentiment        String?
+  sentimentScore   Float?
+  outcome          String?
+  notes            String?
+  summary          String?
+  createdAt        DateTime        @default(now())
+}
+
+model TranscriptTurn {
+  id            String      @id @default(cuid())
+  callSessionId String
+  callSession   CallSession @relation(fields: [callSessionId], references: [id], onDelete: Cascade)
+  speaker       Speaker
+  text          String      @db.Text
+  timestamp     DateTime
+  confidence    Float?
+  isFinal       Boolean     @default(false)
+  audioStart    Float?
+  audioEnd      Float?
+}
+
+model CreditTransaction {
+  id          String          @id @default(cuid())
+  userId      String
+  user        User            @relation(fields: [userId], references: [id])
+  type        TransactionType
+  amount      Float
+  balanceAfter Float
+  description String
+  callId      String?
+  createdAt   DateTime        @default(now())
+}
+
+enum Plan { FREE STARTER GROWTH ENTERPRISE }
+enum FileStatus { PROCESSING READY FAILED }
+enum LeadStatus { PENDING CALLING COMPLETED FAILED NO_ANSWER DNC CALLBACK }
+enum CampaignStatus { DRAFT SCHEDULED RUNNING PAUSED COMPLETED CANCELLED }
+enum CallDirection { INBOUND OUTBOUND }
+enum CallStatus { INITIATED RINGING IN_PROGRESS COMPLETED FAILED NO_ANSWER BUSY CANCELLED }
+enum Speaker { AGENT CALLER }
+enum TransactionType { PURCHASE USAGE REFUND BONUS }
+```
+
+---
+
+## NAVIGATION STRUCTURE
+
+Left sidebar, collapsible on smaller screens. Always visible on desktop.
+LOGO + Brand name
+OVERVIEW
+Dashboard
+VOICE AGENTS
+My Agents
+Knowledge Base
+OUTREACH
+Leads
+Campaigns
+MONITORING
+Live Calls        ← shows badge with active call count
+Call Logs
+INSIGHTS
+Analytics
+ACCOUNT
+Billing
+Settings
+
+---
+
+## PAGE-BY-PAGE SPECIFICATIONS
+
+### 1. DASHBOARD /app/dashboard
+
+Summary cards (top row, 4 cards):
+- Total Calls Today (with % change vs yesterday)
+- Active Campaigns (running count)
+- Credits Remaining (with low balance warning if < 20)
+- Avg Call Duration (seconds, this week)
+
+Charts row:
+- Calls per day — bar chart, last 14 days
+- Outcome breakdown — donut chart (interested / callback / not interested / no answer / DNC)
+
+Recent activity table:
+- Last 10 calls: agent name, lead name, phone, duration, outcome, sentiment badge, timestamp
+- Click row → open call detail drawer
+
+Quick action buttons:
+- + Create Agent
+- + Import Leads
+- Start Campaign
+
+---
+
+### 2. MY AGENTS /app/agents
+
+Agent cards grid (3 columns):
+Each card shows: agent name, language badge, voice name, call count, status toggle (active/inactive), last used date
+Actions: Edit, Duplicate, Delete, Test Call
+
+Empty state: illustration + "Create your first agent" CTA
+
+Create/Edit Agent page /app/agents/new and /app/agents/[id]
+
+Tabbed layout with sticky tab bar:
+
+**Tab 1 — Identity**
+- Agent name (text input)
+- Description (textarea)
+- Language selector (dropdown with flags: English, Bangla, Hindi, Arabic, Spanish, French, + more)
+- Status toggle (Active / Inactive)
+- Avatar/color picker for the agent card
+
+**Tab 2 — Voice**
+Voice selection UI:
+- Grid of voice cards (pull from ElevenLabs voices API)
+- Each card: voice name, gender badge, accent badge
+- PLAY PREVIEW button on each card — clicking it:
+  1. Calls /api/voice/preview with the voiceId and a sample text
+  2. Streams ElevenLabs TTS audio back
+  3. Plays directly in browser with a mini waveform visualizer (WaveSurfer.js)
+  4. Shows "Playing..." state with stop button
+- Selected voice highlighted with colored border
+- Custom voice ID input (for cloned voices)
+- TTS model selector (eleven_turbo_v2 / eleven_multilingual_v2)
+- Speed slider (0.8x to 1.3x)
+
+**Tab 3 — Behavior**
+- System prompt (large textarea with variable hints: {lead_name}, {lead_phone}, {lead_company}, {agent_name}, {date})
+- Greeting message (what the agent says first)
+- End call message
+- LLM model selector (gpt-4o, gpt-4o-mini, + custom fine-tune ID input)
+- Temperature slider (0.1 to 1.0 with labels: Consistent → Creative)
+- Max response tokens slider (50 to 500)
+- Max call duration slider (1 min to 30 min)
+- Silence timeout (3s to 15s)
+- Interruption sensitivity (Low / Medium / High)
+
+**Tab 4 — Knowledge**
+- Toggle: Use knowledge base (on/off)
+- If on: dropdown to select from user's knowledge bases
+- Shows attached KB name, file count, word count
+- Link to create new KB
+
+**Tab 5 — Call Handling**
+- Human transfer: toggle + phone number input
+- Transfer trigger keywords (tag input: "speak to human", "manager", "cancel")
+- STT provider (Deepgram) + model (nova-2, nova, base)
+- STT language code input (e.g. en-US, bn-BD)
+- DNC handling: auto-detect refusal phrases toggle
+
+**Tab 6 — Test**
+Browser-based test call UI:
+- Phone dial pad (full 12-key numpad with # and *)
+- Phone number input with country code selector
+- Big green CALL button → initiates real Twilio call via LiveKit
+- Live call panel appears when connected:
+  - Call timer (counting up)
+  - AGENT side: waveform bar animation when agent is speaking
+  - CALLER side: waveform bar animation when caller is speaking
+  - Real-time transcript feed scrolling live (word by word as Deepgram returns results)
+    - Agent turns: right-aligned, purple background bubble
+    - Caller turns: left-aligned, gray background bubble
+    - Interim (unfinished) text: shown in italic, lighter color
+    - Final text: solid, darker color
+  - Mute button, End Call button
+  - Credits being consumed (live counter ticking)
+- After call ends: full transcript shown, recording player appears
+
+Save Agent button (sticky bottom bar with unsaved changes indicator)
+
+---
+
+### 3. KNOWLEDGE BASE /app/knowledge
+
+List of knowledge bases — table with: name, file count, word count, created date, actions
+Create KB button → modal:
+- Name + description
+- Upload zone (drag and drop or click): accepts PDF, DOCX, TXT, CSV, MD
+- Multiple files at once
+- Per-file progress bar
+- After upload: shows processing status (extracting text...)
+- On completion: shows word count extracted
+
+KB detail page /app/knowledge/[id]:
+- File list with status badges
+- Per-file: preview extracted text (expandable), delete
+- Total word count, storage used
+- Add more files button
+
+File processing pipeline (server-side):
+- PDF → pdf-parse → extract text
+- DOCX → mammoth → extract text
+- TXT/MD → read directly
+- CSV → csv-parser → convert rows to readable text
+- Store extracted text in DB
+- Upload original file to Cloudflare R2
+
+---
+
+### 4. LEADS /app/leads
+
+Leads table:
+- Columns: Name, Phone, Company, Campaign, Status badge, Attempts, Last Called, Created
+- Search bar (name, phone, company)
+- Filter by: status, campaign, date range
+- Sort by any column
+- Pagination (25 per page)
+
+Top actions bar:
+- Import CSV button
+- + Add Lead button (manual)
+- Bulk actions (select rows): Assign to campaign, Mark as DNC, Delete, Export selected
+
+CSV Import flow (modal):
+Step 1 — Upload: drag and drop CSV file, shows row count preview
+Step 2 — Map columns: side-by-side UI
+  - Left: your CSV column headers with sample values
+  - Right: dropdown to map to (Name, Phone, Email, Company, Notes, Skip)
+  - Phone column required, auto-detected
+  - Preview of first 5 rows with mapped data
+Step 3 — Review: "X leads ready to import, Y duplicates found (skip / overwrite)"
+Step 4 — Done: success count, link to view leads
+
+Manual add lead: side drawer with form (name, phone, email, company, notes, assign to campaign)
+
+Lead detail drawer (click any row):
+- Lead info + edit inline
+- Call history for this lead (all sessions)
+- Notes field (auto-saved)
+- Call this lead now button (triggers immediate outbound call)
+
+---
+
+### 5. CAMPAIGNS /app/campaigns
+
+Campaign cards or table toggle:
+Cards view: name, agent name, status badge, progress bar (X/Y leads called), start/pause button, created date
+Table view: same data in rows
+
+Create/Edit Campaign page /app/campaigns/new and /app/campaigns/[id]:
+
+**Step 1 — Setup**
+- Campaign name + description
+- Select agent (dropdown with agent cards preview)
+- Direction: Outbound (inbound coming soon)
+
+**Step 2 — Leads**
+- Select leads: search + filter leads table with checkboxes
+- Shows selected count
+- Import new leads shortcut
+- Lead filter: only PENDING leads shown by default
+
+**Step 3 — Schedule**
+- Start: Immediately or Schedule for later
+- Date/time picker with timezone selector
+- Max concurrent calls: slider 1–50
+- Calls per minute: slider 1–30
+- Max attempts per lead: 1–5
+- Retry failed calls after: 1h, 2h, 4h, 8h, 24h
+
+**Step 4 — Review**
+- Summary: agent name, X leads, schedule, concurrency settings
+- Estimated duration
+- Estimated credits needed
+- Launch Campaign button (or Schedule)
+
+Campaign detail page:
+- Header: campaign name, status badge, start/pause/resume/cancel buttons
+- Progress bar: X of Y leads called (large, prominent)
+- Stats row: Completed, Failed, No Answer, In Progress now
+- Live calls panel (shown during RUNNING status):
+  - Cards for each active call right now
+  - Each card: lead name, phone, duration timer, agent waveform, live transcript preview (last 2 lines)
+  - Click card → opens full live call monitor
+- Results chart: outcome breakdown updates in real-time via SSE
+- Leads table below: all leads with their status and call outcomes
+
+---
+
+### 6. LIVE CALLS /app/live
+
+Real-time dashboard of all calls happening right now across all campaigns:
+
+Active calls grid:
+Each call card:
+- Lead name + phone number
+- Campaign name
+- Agent name
+- Call duration (counting up live)
+- Status indicator (pulsing green dot)
+- Mini live waveform (animated bars for agent + caller)
+- Last transcript line (auto-updating)
+- Click → opens Live Call Monitor (full screen drawer)
+
+Live Call Monitor (full drawer):
+Left panel — Audio visualization:
+- Two waveform displays stacked:
+  - AGENT waveform: real-time frequency bars animating as agent speaks (use Web Audio API)
+  - CALLER waveform: real-time frequency bars animating as caller speaks
+  - Each shows "Speaking..." or "Listening..." label
+  - Color coded: agent = purple, caller = teal
+
+Right panel — Live transcript:
+- Scrolling conversation bubbles
+- Agent: right-aligned, purple bubble
+- Caller: left-aligned, gray bubble
+- Interim text: italic, 60% opacity, no bubble yet (just text)
+- Final text: solid bubble appears with fade-in
+- Auto-scrolls to latest
+- Timestamps on each bubble (seconds from call start)
+
+Bottom bar:
+- Total duration, credits used (live)
+- End call button (sends Twilio hangup)
+- Transfer to human button
+
+---
+
+### 7. CALL LOGS /app/calls
+
+Full history of all calls.
+
+Filters bar: date range picker, agent selector, campaign selector, status multi-select, outcome multi-select, sentiment filter, search by lead name/phone
+
+Table columns: Date/Time, Lead, Phone, Agent, Campaign, Duration, Outcome badge, Sentiment badge, Credits, Actions
+
+Actions per row: View details, Play recording, Download transcript
+
+Call Detail Drawer (click any row):
+**Header**: Lead name, phone, date, call direction badge, status badge
+
+**Recording Player** (if recording exists):
+- WaveSurfer.js waveform — full audio waveform visualization of the entire call
+- Shows the shape of the full conversation (peaks = speech, flat = silence)
+- Play/pause button, scrub by clicking waveform
+- Playback speed: 1x, 1.5x, 2x
+- Download recording button
+- Duration display
+
+**Transcript panel**:
+- Full conversation transcript
+- Agent turns: right side, purple background
+- Caller turns: left side, gray background
+- Each bubble: speaker label, text, timestamp (MM:SS from call start)
+- Clicking a bubble → seeks the audio player to that moment (synchronized!)
+- Search within transcript (Ctrl+F style search, highlights matching bubbles)
+
+**Metadata panel**:
+- Call outcome (dropdown to update manually)
+- Sentiment: Positive / Neutral / Negative (with score)
+- AI-generated call summary (2-3 sentences, auto-generated via GPT-4o after call ends)
+- Notes field (editable, auto-saved)
+- Credits used
+- Twilio Call SID
+
+**Export options**: Download transcript as TXT, Download transcript as PDF, Copy transcript to clipboard
+
+---
+
+### 8. ANALYTICS /app/analytics
+
+Date range selector (last 7 days, 30 days, 90 days, custom)
+
+Row 1 — KPI cards (6 cards):
+Total Calls, Total Duration (hours), Avg Duration, Connection Rate %, Conversion Rate %, Credits Used
+
+Row 2 — Charts:
+- Calls per day (bar chart with outcome color stacking)
+- Hourly distribution (when do calls connect best — heatmap style bar)
+
+Row 3:
+- Outcome breakdown (donut chart with legend and counts)
+- Sentiment over time (area chart: positive/neutral/negative lines)
+
+Row 4:
+- Agent performance table: agent name, calls, avg duration, connection rate, top outcome
+- Campaign performance table: name, leads, called, conversion rate, credits used, status
+
+Row 5:
+- Credits consumption over time (line chart)
+- Credits breakdown by agent (horizontal bar chart)
+
+Export button: download analytics as CSV
+
+---
+
+### 9. BILLING /app/billing
+
+Plan banner: current plan name, renewal date, upgrade button
+
+Credits widget (prominent):
+- Large number: current balance
+- Progress bar: used this month vs plan limit
+- Top up credits button → Stripe checkout for credit packs
+
+Usage this billing period:
+- Total calls made
+- Total minutes
+- Credits consumed
+- Breakdown by agent (table)
+
+Transaction history table:
+- Date, type badge (Purchase / Usage / Refund / Bonus), amount, description, balance after
+- Paginated, 20 per page
+
+Plan comparison table (3 columns: current plan highlighted):
+- FREE: 100 credits, 1 agent, 100 leads
+- STARTER ($29/mo): 1000 credits/mo, 5 agents, 1000 leads
+- GROWTH ($99/mo): 5000 credits/mo, unlimited agents, unlimited leads, priority support
+- ENTERPRISE: custom
+
+Upgrade → Stripe checkout session
+Manage subscription → Stripe billing portal
+
+---
+
+### 10. SETTINGS /app/settings
+
+**Tab 1 — Profile**
+- Avatar upload (with crop tool)
+- Full name, email (email change requires re-verification)
+- Timezone preference
+- Notification preferences (email on: low credits, campaign complete, call failed)
+- Change password form
+- Delete account (with confirmation dialog)
+
+**Tab 2 — API Keys**
+All fields are password-type inputs (show/hide toggle). Saved encrypted (AES-256-GCM) in DB.
+Sections:
+- Deepgram: API Key, test button → shows "Connected ✓" or error
+- OpenAI: API Key, test button
+- ElevenLabs: API Key, test button → also fetches and caches available voices
+- Twilio: Account SID, Auth Token, Phone Number, test button
+- LiveKit: Server URL, API Key, API Secret, test button
+- Cloudflare R2: Account ID, Access Key, Secret Key, Bucket Name, test button
+
+Each section: Save button, last updated timestamp
+
+**Tab 3 — Webhooks**
+- Webhook URL input (receives POST on call completion)
+- Secret key (for signature verification)
+- Events to send: call.completed, call.failed, campaign.completed (checkboxes)
+- Test webhook button (sends sample payload)
+- Recent webhook delivery log (last 10 with status codes)
+
+---
+
+## API ROUTES (complete list)
+
+### Auth
+POST /api/auth/register
+GET/POST /api/auth/[...nextauth]
+
+### Agents
+GET /api/agents — list (userId filter)
+POST /api/agents — create
+GET /api/agents/[id] — get one
+PUT /api/agents/[id] — update
+DELETE /api/agents/[id] — delete
+POST /api/agents/[id]/duplicate — clone agent
+
+### Voice Preview
+POST /api/voice/preview
+Body: { voiceId, text, model }
+Streams ElevenLabs TTS audio directly back as audio/mpeg
+No DB writes, uses tenant's ElevenLabs key
+
+### Knowledge Base
+GET /api/knowledge
+POST /api/knowledge
+GET /api/knowledge/[id]
+DELETE /api/knowledge/[id]
+POST /api/knowledge/[id]/upload — multer, extract text, upload to R2, update DB
+DELETE /api/knowledge/[id]/files/[fileId]
+
+### Leads
+GET /api/leads — with filters: status, campaignId, search, page
+POST /api/leads — single create
+PUT /api/leads/[id]
+DELETE /api/leads/[id]
+POST /api/leads/import — CSV parse + bulk insert (return counts)
+POST /api/leads/bulk — bulk actions (assign, dnc, delete)
+POST /api/leads/[id]/call — trigger immediate outbound call to this lead
+
+### Campaigns
+GET /api/campaigns
+POST /api/campaigns
+GET /api/campaigns/[id]
+PUT /api/campaigns/[id]
+DELETE /api/campaigns/[id]
+POST /api/campaigns/[id]/start
+POST /api/campaigns/[id]/pause
+POST /api/campaigns/[id]/resume
+POST /api/campaigns/[id]/cancel
+GET /api/campaigns/[id]/progress — SSE stream for live progress updates
+
+### Call Sessions
+GET /api/calls — filters: agentId, campaignId, status, outcome, dateFrom, dateTo, search
+GET /api/calls/[id] — full detail with transcript
+PUT /api/calls/[id] — update outcome, notes
+GET /api/calls/live — SSE stream of all currently active calls for user
+GET /api/calls/[id]/transcript — download as text
+POST /api/calls/[id]/summary — trigger GPT-4o summary generation
+
+### Voice Pipeline — LiveKit + Twilio
+POST /api/voice/outbound — Twilio webhook: call answered, returns TwiML to connect to LiveKit SIP
+POST /api/voice/status — Twilio status callback (ringing, completed, failed, etc.)
+POST /api/voice/recording — Twilio recording callback (saves recording URL to DB, downloads to R2)
+GET /api/voice/token — generate LiveKit access token for browser client
+POST /api/voice/initiate — initiate outbound Twilio call (used by campaign scheduler + manual call)
+WS /api/voice/stream/[roomName] — LiveKit agent WebSocket:
+  receives audio from LiveKit room →
+  streams to Deepgram →
+  on transcript: update DB, push SSE to dashboard →
+  send transcript to GPT-4o →
+  stream GPT-4o response to ElevenLabs →
+  stream ElevenLabs audio back into LiveKit room
+
+### Analytics
+GET /api/analytics/summary?from=&to=
+GET /api/analytics/calls?from=&to=
+GET /api/analytics/outcomes?from=&to=
+GET /api/analytics/credits?from=&to=
+GET /api/analytics/agents?from=&to=
+GET /api/analytics/export — CSV download
+
+### Billing
+GET /api/billing/usage
+GET /api/billing/transactions
+POST /api/billing/checkout — create Stripe session
+POST /api/billing/topup — create Stripe session for credit top-up
+POST /api/stripe/webhook — handle subscription events, credit purchases
+
+### Settings
+GET /api/settings/apikeys — return masked keys
+PUT /api/settings/apikeys — save encrypted
+POST /api/settings/apikeys/test — test a specific key
+GET /api/settings/profile
+PUT /api/settings/profile
+PUT /api/settings/password
+POST /api/settings/webhook/test
+DELETE /api/settings/account
+
+### ElevenLabs Proxy
+GET /api/elevenlabs/voices — fetch and cache voice list for tenant
+
+---
+
+## VOICE PIPELINE — FULL IMPLEMENTATION
+
+### Architecture with LiveKit
+Twilio (phone call)
+↓ SIP
+LiveKit Room (cloud-hosted)
+↓ audio track
+Your Node.js Agent Server (persistent WebSocket worker)
+↓ raw PCM audio chunks
+Deepgram WebSocket (streaming STT)
+↓ word-by-word transcripts
+GPT-4o (chat completion, streaming)
+↓ text tokens streaming
+ElevenLabs WebSocket (streaming TTS)
+↓ audio chunks
+LiveKit Room (inject agent audio track back)
+↓
+Twilio (plays to caller)
+
+### Noise cancellation
+Use LiveKit's built-in noise cancellation on the room:
+```typescript
+import { KrispNoiseFilter } from '@livekit/krisp-noise-filter'
+// Apply to the caller's audio track on room join
+```
+
+### Real-time transcript streaming to dashboard
+After every Deepgram transcript event (both interim and final):
+1. Save to DB (final only)
+2. Push via SSE to any browser watching this call
+3. Format: `{ callId, speaker, text, isFinal, timestamp, audioStart, audioEnd }`
+Interim transcripts pushed immediately as they arrive — this gives word-by-word live effect.
+
+### Audio waveform data for live calls
+Use Web Audio API on the browser client:
+- Connect LiveKit audio tracks to an AnalyserNode
+- Request animation frame loop: getByteFrequencyData() → draw bars
+- Agent track → purple bars
+- Caller track → teal bars
+This shows real frequency visualization (not fake animation)
+
+### Call recording
+Configure Twilio to record the call:
+```typescript
+// When initiating call
+twiml.record({ recordingStatusCallback: '/api/voice/recording' })
+```
+On recording callback:
+1. Download MP3 from Twilio URL
+2. Upload to Cloudflare R2 with key: `recordings/{userId}/{callId}.mp3`
+3. Generate signed R2 URL, save to CallSession.recordingUrl
+4. Delete from Twilio (save storage costs)
+
+### Post-call processing (async, after hangup)
+1. Calculate duration + credits used (1 credit = 1 minute, debit from user balance)
+2. Run sentiment analysis via GPT-4o on full transcript
+3. Generate 2-3 sentence call summary via GPT-4o
+4. Classify outcome (interested / not interested / callback / no answer / DNC) via GPT-4o
+5. Update Lead status based on outcome
+6. Fire webhook if configured
+7. Send campaign progress SSE update
+8. If credits < 20: send low balance email via Resend
+
+---
+
+## CAMPAIGN SCHEDULER (in-process, no external service)
+```typescript
+import cron from 'node-cron'
+
+// Runs every 30 seconds
+cron.schedule('*/30 * * * * *', async () => {
+  // 1. Find SCHEDULED campaigns where scheduledAt <= now
+  // 2. Set them to RUNNING
+  // 3. For each RUNNING campaign:
+  //    a. Count currently active calls (CallSession where status = IN_PROGRESS)
+  //    b. If active < maxConcurrentCalls:
+  //       - Pick next PENDING leads (limit: maxConcurrentCalls - active)
+  //       - For each lead: set status CALLING, initiate Twilio call via /api/voice/initiate
+  // 4. Check if campaign is complete (all leads called)
+  //    If complete: set campaign COMPLETED, send completion email
+})
+
+// Retry scheduler — runs every 5 minutes
+cron.schedule('*/5 * * * *', async () => {
+  // Find leads with status FAILED or NO_ANSWER
+  // Where attempts < campaign.maxAttempts
+  // Where lastCalledAt < now - retryAfterHours
+  // Reset to PENDING for next scheduler pick-up
+})
+```
+
+---
+
+## SERVER-SENT EVENTS (real-time, no external service)
+```typescript
+// /api/calls/live — SSE endpoint
+// Client subscribes on page load
+// Server pushes events:
+//   call.started — new call began
+//   call.transcript — new transcript turn (interim + final)
+//   call.ended — call finished with outcome
+//   campaign.progress — updated counts
+
+// /api/campaigns/[id]/progress — per-campaign SSE
+//   campaign.update — { calledLeads, completedLeads, failedLeads, activeCalls }
+
+// Store active SSE connections in memory Map<userId, Response[]>
+// On each relevant DB write: look up connections for that userId and write event
+```
+
+---
+
+## UI/UX REQUIREMENTS
+
+Design system:
+- Dark theme by default, light mode toggle in header
+- Primary color: electric purple (#7C3AED)
+- Accent: teal (#0D9488)
+- Font: use a clean, modern sans-serif (Geist or similar)
+- Sidebar: 240px wide, dark background, icon + label nav items
+- All data tables: zebra striping, hover highlight, sortable headers
+- Status badges: colored pills (green=active/completed, yellow=pending/running, red=failed, gray=draft)
+- All async actions: show loading spinner, then success/error toast (Sonner)
+- Empty states: every list page has a helpful empty state with CTA button
+- Skeleton loaders: every data-fetching component shows skeleton while loading
+- Confirmation dialogs: all destructive actions (delete, cancel campaign) require confirmation
+- Keyboard shortcuts: / to focus search, Escape to close drawers
+- Mobile responsive: sidebar collapses to bottom tab bar on mobile
+- Breadcrumbs on all nested pages
+
+Waveform component (reusable):
+- Use WaveSurfer.js for recorded call playback
+- Use Web Audio API AnalyserNode for live call visualization
+- Consistent color coding throughout: agent=purple, caller=teal
+
+---
+
+## ENVIRONMENT VARIABLES
+```env
+# App
+DATABASE_URL=
+NEXTAUTH_SECRET=
+NEXTAUTH_URL=
+
+# OAuth
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+
+# Encryption (generate with: openssl rand -hex 32)
+ENCRYPTION_MASTER_KEY=
+
+# Stripe
+STRIPE_SECRET_KEY=
+STRIPE_WEBHOOK_SECRET=
+STRIPE_STARTER_PRICE_ID=
+STRIPE_GROWTH_PRICE_ID=
+STRIPE_CREDIT_PACK_1000_PRICE_ID=
+STRIPE_CREDIT_PACK_5000_PRICE_ID=
+
+# Email
+RESEND_API_KEY=
+
+# Default platform API keys (used if tenant hasn't added their own)
+DEFAULT_DEEPGRAM_KEY=
+DEFAULT_OPENAI_KEY=
+DEFAULT_ELEVENLABS_KEY=
+DEFAULT_TWILIO_SID=
+DEFAULT_TWILIO_TOKEN=
+DEFAULT_TWILIO_PHONE=
+DEFAULT_LIVEKIT_URL=
+DEFAULT_LIVEKIT_API_KEY=
+DEFAULT_LIVEKIT_SECRET=
+
+# Cloudflare R2
+R2_ACCOUNT_ID=
+R2_ACCESS_KEY_ID=
+R2_SECRET_ACCESS_KEY=
+R2_BUCKET_NAME=
+R2_PUBLIC_URL=
+```
+
+---
+
+## BUILD ORDER
+
+Build in exactly this order. Do not skip ahead:
+
+1. Prisma schema + migrations + seed script (creates demo user + 1 agent)
+2. NextAuth setup (email/password + Google, session with userId)
+3. Sidebar layout + all page shells (just headings, no data yet)
+4. TenantApiKey model + Settings API Keys tab (with encryption + test buttons)
+5. Agent builder — all 6 tabs, save/load from DB, voice preview working
+6. ElevenLabs voices API proxy + voice selector grid with preview
+7. Knowledge base — upload, extract text, list, delete
+8. Leads — table, CSV import with column mapping, manual add, bulk actions
+9. Campaign builder — all steps, create/save
+10. Dashboard — real data from DB, charts working
+11. Campaign scheduler (node-cron) + call initiation via Twilio
+12. LiveKit room creation + Twilio SIP connection
+13. Voice pipeline WebSocket worker (STT → LLM → TTS loop)
+14. Real-time transcript SSE + live call dashboard
+15. Call recording → R2 storage → WaveSurfer.js playback
+16. Call logs page + full call detail drawer (transcript sync with audio)
+17. Live Calls page with real-time waveform visualization
+18. Analytics page (all charts from real data)
+19. Billing page + Stripe integration
+20. Post-call processing (sentiment, summary, outcome classification)
+21. Webhooks + email notifications
+22. Polish: empty states, skeletons, toasts, mobile responsiveness
+
+---
+
+## IMPORTANT NOTES FOR REPLIT
+
+1. This runs as a persistent Next.js server (not Vercel edge functions). The WebSocket voice pipeline requires a long-lived server process — Replit handles this correctly.
+
+2. The voice pipeline worker should run as a separate async process started in instrumentation.ts (Next.js 14 server startup hook) — not inside an API route.
+
+3. Use connection pooling for PostgreSQL: add ?connection_limit=10 to DATABASE_URL.
+
+4. LiveKit calls need HTTPS — Replit provides this automatically on the .repl.co domain.
+
+5. Twilio webhooks need a public URL — use the Replit deployment URL in Twilio console settings.
+
+6. Audio files (recordings) should never be stored on Replit's filesystem — always stream to/from Cloudflare R2.
+
+7. The node-cron scheduler starts automatically when the Next.js server starts. Import it in lib/scheduler.ts and call startScheduler() from instrumentation.ts.
+
+Start with step 1. Build each step completely before moving to the next. After each step, confirm it works before proceeding.

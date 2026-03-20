@@ -1,0 +1,330 @@
+Build a production-ready multi-tenant Voice AI Agent Builder platform using Next.js 14 (App Router), TypeScript, Tailwind CSS, Prisma ORM, PostgreSQL, and NextAuth.js.
+
+## PRODUCT OVERVIEW
+A SaaS platform where each user (tenant) can create and manage AI voice agents, upload knowledge bases, import leads, run outbound call campaigns, and view full conversation logs and analytics. Think of it as the "dashboard layer" on top of a voice AI pipeline (Deepgram STT + GPT-4o LLM + ElevenLabs TTS).
+
+---
+
+## TECH STACK
+- Framework: Next.js 14 App Router
+- Language: TypeScript (strict mode)
+- Styling: Tailwind CSS + shadcn/ui components
+- Database: PostgreSQL via Prisma ORM
+- Auth: NextAuth.js (email/password + Google OAuth)
+- File storage: Uploadthing (for knowledge base documents)
+- Background jobs: Inngest (for campaign scheduling and call triggers)
+- Realtime: Pusher or Ably (for live call status updates on dashboard)
+- Voice pipeline: Deepgram (STT), OpenAI GPT-4o (LLM), ElevenLabs (TTS)
+- Telephony bridge: Twilio (outbound calls via REST API + webhooks)
+- Payments: Stripe (subscription plans with usage-based credit billing)
+- Email: Resend
+- Deployment target: Vercel + Railway (PostgreSQL)
+
+---
+
+## DATABASE SCHEMA (Prisma)
+
+Design the full schema with these models:
+
+### User / Tenant
+- id, email, name, image, createdAt
+- plan: enum (FREE, STARTER, GROWTH, ENTERPRISE)
+- aiCredits: Float (consumed per call minute)
+- stripeCustomerId, stripeSubscriptionId
+
+### Agent
+- id, userId (tenant), name, description
+- systemPrompt: Text (the agent's personality/instructions)
+- voice: String (ElevenLabs voice ID)
+- language: String (default "en", supports "bn" for Bangla etc.)
+- sttProvider: String (deepgram)
+- llmModel: String (gpt-4o)
+- ttsProvider: String (elevenlabs)
+- greetingMessage: Text
+- maxCallDuration: Int (seconds)
+- transferNumber: String (human fallback)
+- isActive: Boolean
+- createdAt, updatedAt
+
+### KnowledgeBase
+- id, agentId, userId
+- name, description
+- files: KnowledgeFile[] (one-to-many)
+- createdAt
+
+### KnowledgeFile
+- id, knowledgeBaseId
+- fileName, fileUrl, fileType, fileSize
+- status: enum (PROCESSING, READY, FAILED)
+- extractedText: Text
+- createdAt
+
+### Lead
+- id, userId, campaignId (optional)
+- name, phone, email
+- metadata: Json (any extra fields)
+- status: enum (PENDING, CALLED, COMPLETED, FAILED, DNC)
+- createdAt
+
+### Campaign
+- id, userId, agentId
+- name, description
+- status: enum (DRAFT, SCHEDULED, RUNNING, PAUSED, COMPLETED)
+- scheduledAt: DateTime
+- timezone: String
+- maxConcurrentCalls: Int
+- callsPerMinute: Int
+- leads: Lead[]
+- createdAt, updatedAt
+
+### CallSession
+- id, userId, agentId, leadId, campaignId (optional)
+- twilioCallSid: String
+- direction: enum (INBOUND, OUTBOUND)
+- status: enum (INITIATED, RINGING, IN_PROGRESS, COMPLETED, FAILED, NO_ANSWER)
+- startedAt, endedAt
+- durationSeconds: Int
+- creditsUsed: Float
+- recordingUrl: String
+- transcript: TranscriptTurn[]
+- sentiment: String (positive/neutral/negative)
+- outcome: String (interested/not_interested/callback/dnc/no_answer)
+- notes: Text
+- createdAt
+
+### TranscriptTurn
+- id, callSessionId
+- speaker: enum (AGENT, CALLER)
+- text: Text
+- timestamp: DateTime
+- confidence: Float
+
+### CreditTransaction
+- id, userId
+- type: enum (PURCHASE, USAGE, REFUND, BONUS)
+- amount: Float
+- description: String
+- createdAt
+
+---
+
+## PAGES & ROUTES
+
+### Public
+- / — Landing page with features, pricing, CTA
+- /login — NextAuth sign in
+- /register — Sign up with email
+- /pricing — Plan comparison
+
+### App (protected, under /app)
+
+#### /app/dashboard
+- Summary cards: Total agents, Active campaigns, Calls today, Credits remaining
+- Recent calls table (last 10)
+- Credits usage chart (last 30 days, by day)
+- Quick actions: Create agent, Start campaign, Import leads
+
+#### /app/agents
+- List all agents with status badge, last used, call count
+- Create agent button → opens full agent builder
+
+#### /app/agents/new and /app/agents/[id]
+Full agent configuration page with tabs:
+1. **Identity tab**: Name, description, language selector, voice selector (with preview button that plays a sample using ElevenLabs API)
+2. **Prompt tab**: System prompt textarea with variable hints ({lead_name}, {lead_phone}, {company_name}), greeting message, end-of-call instructions
+3. **Pipeline tab**: STT provider + language model, LLM model selector, TTS provider + voice ID, max call duration slider, silence timeout
+4. **Knowledge tab**: Attach knowledge base, show attached files, toggle RAG on/off
+5. **Handoff tab**: Transfer phone number for human escalation, escalation triggers (keywords)
+6. **Test tab**: Browser-based test call using WebRTC microphone — connects to /api/voice/test/[agentId]
+
+#### /app/knowledge
+- List all knowledge bases
+- Create KB: name, description, upload files (PDF, DOCX, TXT)
+- File processing status (Uploadthing → extract text → store in DB)
+- View extracted text preview
+
+#### /app/leads
+- Leads table with search, filter by status, campaign
+- Import leads: CSV upload with column mapping UI (map CSV columns to: name, phone, email, + custom metadata fields)
+- Manual add lead form
+- Bulk actions: assign to campaign, mark DNC, delete
+- Lead detail modal: full call history for that lead
+
+#### /app/campaigns
+- Campaign list with status badges and progress bar (x/y leads called)
+- Create/edit campaign:
+  - Select agent
+  - Select leads (filter by status, tags)
+  - Schedule: immediate or date/time with timezone picker
+  - Concurrency settings: max concurrent calls (1-50), calls per minute
+  - Retry settings: retry failed/no-answer after N hours, max retries
+- Campaign detail page: real-time call progress, live feed of active calls, results breakdown chart
+
+#### /app/calls
+- Full call history table with filters: date range, agent, campaign, status, outcome, sentiment
+- Call detail drawer/modal:
+  - Call metadata (duration, credits used, outcome)
+  - Full transcript with speaker labels and timestamps
+  - Sentiment indicator
+  - Recording player (if available)
+  - Notes field
+
+#### /app/analytics
+- Charts (use Recharts):
+  - Calls per day (bar chart, last 30 days)
+  - Outcome distribution (pie chart: interested, callback, not interested, no answer, DNC)
+  - Sentiment breakdown (positive/neutral/negative over time)
+  - Credits consumption over time
+  - Average call duration trend
+  - Best performing agents comparison
+  - Campaign performance table
+
+#### /app/settings
+Tabs:
+1. **Profile**: Name, email, avatar upload
+2. **API Keys**: Enter Deepgram, OpenAI, ElevenLabs, Twilio credentials (stored encrypted in DB per tenant)
+3. **Billing**: Current plan, usage this month, credits balance, upgrade button, Stripe portal link, transaction history
+4. **Team**: Invite team members (future feature, show "coming soon")
+5. **Webhooks**: Configure webhook URL for call completion events
+
+---
+
+## API ROUTES
+
+### Auth
+- NextAuth handlers at /api/auth/[...nextauth]
+
+### Agents
+- GET/POST /api/agents
+- GET/PUT/DELETE /api/agents/[id]
+- POST /api/agents/[id]/test — initiate browser test call
+
+### Knowledge
+- GET/POST /api/knowledge
+- POST /api/knowledge/[id]/upload — Uploadthing handler
+- DELETE /api/knowledge/[id]
+
+### Leads
+- GET/POST /api/leads
+- POST /api/leads/import — handle CSV parse and bulk insert
+- PUT/DELETE /api/leads/[id]
+
+### Campaigns
+- GET/POST /api/campaigns
+- PUT/DELETE /api/campaigns/[id]
+- POST /api/campaigns/[id]/start
+- POST /api/campaigns/[id]/pause
+- POST /api/campaigns/[id]/resume
+
+### Calls
+- GET /api/calls — list with filters
+- GET /api/calls/[id] — detail with transcript
+- POST /api/calls/[id]/notes
+
+### Voice Pipeline
+- POST /api/voice/outbound — Twilio webhook (call answer handler, returns TwiML)
+- POST /api/voice/stream — Twilio Media Streams WebSocket handler (pipes audio through STT → LLM → TTS in real-time)
+- POST /api/voice/status — Twilio call status callback
+- POST /api/voice/test/[agentId] — browser WebRTC test call handler
+
+### Billing
+- GET /api/billing/usage
+- POST /api/billing/checkout — create Stripe checkout session
+- POST /api/stripe/webhook — handle Stripe events (subscription created, updated, invoice paid)
+
+### Analytics
+- GET /api/analytics/summary
+- GET /api/analytics/calls
+- GET /api/analytics/credits
+
+---
+
+## VOICE PIPELINE IMPLEMENTATION
+
+### Outbound call flow:
+1. Campaign scheduler (Inngest) picks up pending leads from active campaigns
+2. Calls Twilio REST API to initiate call to lead's phone number
+3. On answer, Twilio hits /api/voice/outbound webhook → returns TwiML with <Connect><Stream> to our WebSocket
+4. WebSocket handler:
+   - Receives raw audio from Twilio (mulaw 8kHz)
+   - Streams audio chunks to Deepgram STT WebSocket (using tenant's Deepgram API key)
+   - On final transcript from Deepgram → append to conversation history
+   - Send conversation to OpenAI GPT-4o (with agent system prompt + knowledge base context injected)
+   - Stream GPT-4o response → pipe to ElevenLabs TTS streaming API
+   - Stream audio back to Twilio Media Streams
+5. Save each transcript turn to DB in real-time
+6. On call end → calculate duration, compute credits used, update lead status, trigger outcome classification
+
+### Credits calculation:
+- 1 credit = 1 minute of call time
+- Deduct from tenant's credit balance on call completion
+- If balance hits 0, pause campaign and notify via email
+
+### Knowledge base injection:
+- On each LLM call, if agent has a knowledge base: do keyword search over extractedText in DB (simple ILIKE for MVP, upgrade to pgvector embeddings later)
+- Inject top 3 relevant chunks into system prompt as context
+
+---
+
+## MULTI-TENANCY & SECURITY
+- Every DB query MUST filter by userId (tenant isolation)
+- API keys (Deepgram, OpenAI, ElevenLabs, Twilio) stored encrypted in DB using AES-256 (use Node.js crypto module with env-stored master key)
+- Rate limit API routes using upstash/ratelimit
+- All /app routes protected by NextAuth middleware
+- Stripe webhooks verified with webhook secret
+
+---
+
+## UI/UX REQUIREMENTS
+- Dark theme by default, with light mode toggle
+- Use shadcn/ui for all components (Button, Card, Table, Dialog, Sheet, Tabs, Badge, Select, etc.)
+- Sidebar navigation (collapsible on mobile)
+- Toast notifications for all async actions (sonner)
+- Loading skeletons for all data-fetching states
+- Empty states with clear CTAs for new users
+- Real-time campaign progress using Pusher channels (subscribe per campaign)
+- Responsive — works on tablet and desktop (mobile is secondary)
+
+---
+
+## ENVIRONMENT VARIABLES NEEDED
+DATABASE_URL
+NEXTAUTH_SECRET
+NEXTAUTH_URL
+GOOGLE_CLIENT_ID
+GOOGLE_CLIENT_SECRET
+UPLOADTHING_SECRET
+UPLOADTHING_APP_ID
+STRIPE_SECRET_KEY
+STRIPE_WEBHOOK_SECRET
+STRIPE_STARTER_PRICE_ID
+STRIPE_GROWTH_PRICE_ID
+PUSHER_APP_ID / PUSHER_KEY / PUSHER_SECRET / PUSHER_CLUSTER
+NEXT_PUBLIC_PUSHER_KEY / NEXT_PUBLIC_PUSHER_CLUSTER
+INNGEST_EVENT_KEY / INNGEST_SIGNING_KEY
+RESEND_API_KEY
+ENCRYPTION_MASTER_KEY
+
+Tenant-level keys (stored encrypted in DB per user):
+DEEPGRAM_API_KEY, OPENAI_API_KEY, ELEVENLABS_API_KEY, TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_PHONE_NUMBER
+
+---
+
+## WHAT TO BUILD FIRST (priority order)
+1. Database schema + Prisma setup + NextAuth
+2. Dashboard layout (sidebar, nav, header with credits display)
+3. Agent builder (full form, all tabs)
+4. Knowledge base upload + text extraction
+5. Leads import (CSV + manual)
+6. Campaign creation + scheduling
+7. Voice pipeline (WebSocket handler + Twilio integration)
+8. Call logs + transcript viewer
+9. Analytics page
+10. Billing + Stripe integration
+
+Start with steps 1–5 and make them fully functional before moving to the voice pipeline. The voice pipeline is the most complex part — build it last once the data layer is solid.
+
+A few notes on this prompt:
+The voice pipeline section is the hardest part to get right in Replit — the WebSocket handler for Twilio Media Streams requires a persistent server connection, which means you'll eventually need to move that piece to Railway or Render (not Vercel edge functions, which have a 30-second limit). The rest of the platform (dashboard, agents, leads, campaigns, analytics) runs perfectly on Vercel.
+For Bangla support, just set language: "bn" on the agent and pass language: "bn-BD" to Deepgram. GPT-4o handles Bangla natively in the system prompt and responses.
+Start with the dashboard and agent builder first — get the UI solid, then wire up the real voice calls once the data layer is working.
